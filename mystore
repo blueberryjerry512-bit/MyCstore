@@ -1,0 +1,172 @@
+import streamlit as st
+import pandas as pd
+import plotly.express as px
+
+# Setup Page
+st.set_page_config(page_title="Gas Station Profit Tracker", layout="wide")
+st.title("⛽ Gas Station Business Tracker")
+
+# Sidebar for manual inputs
+st.sidebar.header("Manual Entry")
+entry_type = st.sidebar.selectbox("Record Type", ["Invoice", "Expense", "Payment"])
+amount = st.sidebar.number_input("Amount ($)", min_value=0.0)
+category = st.sidebar.text_input("Category (e.g., Fuel Delivery, Soda Stock)")
+date = st.sidebar.date_input("Date")
+
+if st.sidebar.button("Save Record"):
+    # In a real app, you'd save this to a database like SQLite or a Google Sheet
+    st.sidebar.success(f"Saved {entry_type}: ${amount} for {category}")
+
+# Main Tabs
+tab1, tab2, tab3 = st.tabs(["📊 Dashboard", "📈 Sales Upload (Ruby2)", "🧾 Invoices & Expenses"])
+
+with tab2:
+    st.header("Upload Verifone CSV")
+    uploaded_file = st.file_uploader("Upload Ruby2 Daily/Shift Report", type="csv")
+    
+    if uploaded_file:
+        df = pd.read_csv(uploaded_file)
+        st.write("Preview of Sales Data:")
+        st.dataframe(df.head())
+        
+        # Example Mapping logic for Ruby2 Headers
+        # Common Ruby2 headers: 'Dept Name', 'Net Sales', 'Gross Sales'
+        if 'Net Sales' in df.columns:
+            total_sales = df['Net Sales'].sum()
+            st.metric("Total Sales from CSV", f"${total_sales:,.2f}")
+        else:
+            st.warning("Column 'Net Sales' not found. Please map your CSV headers.")
+
+with tab3:
+    st.header("Invoice & Payment Logs")
+    # Dummy data for demonstration
+    expense_data = pd.DataFrame([
+        {"Date": "2023-10-01", "Type": "Invoice", "Category": "Fuel Delivery", "Amount": 15000},
+        {"Date": "2023-10-02", "Type": "Expense", "Category": "Electricity", "Amount": 450},
+        {"Date": "2023-10-05", "Type": "Invoice", "Category": "Grocery Stock", "Amount": 1200},
+    ])
+    st.table(expense_data)
+
+with tab1:
+    col1, col2, col3 = st.columns(3)
+    
+    # Logic for Metrics
+    total_rev = 25000  # Placeholder: Pull from tab2
+    total_exp = expense_data['Amount'].sum()
+    net_profit = total_rev - total_exp
+    
+    col1.metric("Gross Sales", f"${total_rev:,.2f}")
+    col2.metric("Total Expenses", f"${total_exp:,.2f}", delta_color="inverse")
+    col3.metric("Net Profit", f"${net_profit:,.2f}", delta=f"{(net_profit/total_rev)*100:.1f}% Margin")
+
+    # Charting
+    st.subheader("Profit vs Expenses Trend")
+    chart_data = pd.DataFrame({
+        'Category': ['Fuel Sales', 'Store Sales', 'Fuel Cost', 'Store Cost', 'OpEx'],
+        'Amount': [18000, 7000, 15000, 4000, 1500]
+    })
+    fig = px.bar(chart_data, x='Category', y='Amount', color='Category')
+    st.plotly_chart(fig, use_container_width=True)
+
+    import streamlit as st
+import pandas as pd
+import plotly.express as px
+from openai import OpenAI
+
+# 1. Setup & API Configuration
+st.set_page_config(page_title="Gas Station AI Tracker", layout="wide")
+st.title("⛽ Gas Station AI Business Consultant")
+
+# Securely handle API Key (In production, use st.secrets)
+with st.sidebar:
+    st.header("Settings")
+    api_key = st.text_input("Enter OpenAI API Key", type="password")
+    st.info("Your data is sent to AI for analysis but not stored.")
+
+# 2. Data Simulation / Processing Function
+def get_business_summary(sales_df, expense_df):
+    total_sales = sales_df['Net Sales'].sum() if 'Net Sales' in sales_df.columns else 0
+    total_exp = expense_df['Amount'].sum()
+    profit = total_sales - total_exp
+    top_dept = "Unknown"
+    if 'Dept Name' in sales_df.columns:
+        top_dept = sales_df.groupby('Dept Name')['Net Sales'].sum().idxmax()
+    
+    return {
+        "Total Sales": total_sales,
+        "Total Expenses": total_exp,
+        "Net Profit": profit,
+        "Top Department": top_dept,
+        "Fuel Margin": 0.15 # Example static logic for demo
+    }
+
+# 3. Tabs for Organization
+tab_dash, tab_sales, tab_ai = st.tabs(["📊 Dashboard", "📈 Ruby2 Upload", "🤖 AI Insights"])
+
+# --- TAB 2: UPLOAD (To get data first) ---
+with tab_sales:
+    st.header("Verifone Ruby2 Data")
+    uploaded_file = st.file_uploader("Upload Department CSV", type="csv")
+    if uploaded_file:
+        sales_df = pd.read_csv(uploaded_file)
+        # TIP: Ruby2 CSVs often have garbage headers. 
+        # Use sales_df = pd.read_csv(uploaded_file, skiprows=4) if needed.
+        st.dataframe(sales_df.head(10))
+    else:
+        # Mock data for demonstration
+        sales_df = pd.DataFrame({
+            'Dept Name': ['Cigarettes', 'Soda', 'Beer', 'Lottery', 'Fuel'],
+            'Net Sales': [4500, 1200, 3100, 800, 15000]
+        })
+
+# --- TAB 1: DASHBOARD ---
+with tab_dash:
+    # Manual Expenses (Mocked)
+    expense_df = pd.DataFrame([
+        {"Category": "Fuel Delivery", "Amount": 12000},
+        {"Category": "Electric", "Amount": 500},
+        {"Category": "Labor", "Amount": 2200}
+    ])
+    
+    summary = get_business_summary(sales_df, expense_df)
+    
+    col1, col2, col3 = st.columns(3)
+    col1.metric("Revenue", f"${summary['Total Sales']:,.2f}")
+    col2.metric("Expenses", f"${summary['Total Expenses']:,.2f}")
+    col3.metric("Profit", f"${summary['Net Profit']:,.2f}")
+
+    fig = px.pie(sales_df, values='Net Sales', names='Dept Name', title="Sales by Department")
+    st.plotly_chart(fig)
+
+# --- TAB 3: AI INSIGHTS ---
+with tab_ai:
+    st.header("AI Strategic Analysis")
+    
+    if not api_key:
+        st.warning("Please enter your OpenAI API Key in the sidebar to generate insights.")
+    else:
+        if st.button("Generate AI Business Report"):
+            client = OpenAI(api_key=api_key)
+            
+            # Prepare the data for the AI
+            data_context = f"""
+            Sales Data Summary: {sales_df.to_string()}
+            Expense Data: {expense_df.to_string()}
+            Current Net Profit: {summary['Net Profit']}
+            Top Seller: {summary['Top Department']}
+            """
+            
+            with st.spinner("Analyzing your business trends..."):
+                response = client.chat.completions.create(
+                    model="gpt-4o",
+                    messages=[
+                        {"role": "system", "content": "You are a specialized business consultant for Gas Station and C-Store owners. Analyze data and provide 3 'Thriving' points and 3 'Lacking' points with actionable advice."},
+                        {"role": "user", "content": f"Here is my recent data: {data_context}"}
+                    ]
+                )
+                
+                analysis = response.choices[0].message.content
+                st.markdown("### 📋 AI Consultant's Report")
+                st.write(analysis)
+                st.balloons()
+
